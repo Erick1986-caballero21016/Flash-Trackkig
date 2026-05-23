@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Flash Tracking — Encuesta de satisfacción</title>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <style>
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Segoe UI',sans-serif; background:#080b12; color:#e2e8f0; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px; }
+    .card { background:#0f1320; border-radius:20px; padding:28px 24px; max-width:440px; width:100%; border:1px solid #1a2035; }
+    .logo { text-align:center; margin-bottom:24px; }
+    .logo img { width:90px; border-radius:12px; box-shadow:0 0 20px rgba(249,115,22,0.4); }
+    .logo h1 { font-size:20px; font-weight:900; color:#fff; margin-top:10px; }
+    .logo h1 span { color:#F97316; }
+    .logo p { font-size:11px; color:#64748b; margin-top:4px; letter-spacing:1px; }
+    .divider { height:1px; background:#1a2035; margin:18px 0; }
+    .pregunta { margin-bottom:20px; }
+    .pregunta label { display:block; font-size:14px; font-weight:700; color:#e2e8f0; margin-bottom:10px; }
+    .opciones { display:flex; flex-direction:column; gap:8px; }
+    .opcion { display:flex; align-items:center; gap:10px; background:#1a2035; border:2px solid transparent; border-radius:10px; padding:10px 14px; cursor:pointer; transition:all 0.2s; }
+    .opcion:hover { border-color:#F97316; }
+    .opcion.seleccionada { border-color:#F97316; background:rgba(249,115,22,0.1); }
+    .opcion-texto { font-size:13px; color:#94a3b8; }
+    .opcion.seleccionada .opcion-texto { color:#F97316; font-weight:700; }
+    .dot { width:16px; height:16px; border-radius:50%; border:2px solid #2a3347; flex-shrink:0; transition:all 0.2s; }
+    .opcion.seleccionada .dot { background:#F97316; border-color:#F97316; }
+    input[type=text], textarea { width:100%; background:#1a2035; border:1px solid #2a3347; border-radius:10px; padding:12px 14px; color:#e2e8f0; font-size:14px; outline:none; font-family:inherit; transition:border-color 0.2s; }
+    input[type=text]:focus, textarea:focus { border-color:#F97316; }
+    textarea { resize:vertical; min-height:90px; }
+    /* Estrellas */
+    .estrellas { display:flex; gap:8px; justify-content:center; margin-top:8px; }
+    .estrella { font-size:36px; cursor:pointer; transition:transform 0.15s; opacity:0.35; }
+    .estrella.activa { opacity:1; transform:scale(1.1); }
+    .estrella:hover { transform:scale(1.2); }
+    .stars-label { text-align:center; font-size:12px; color:#64748b; margin-top:6px; min-height:18px; }
+    .btn-enviar { width:100%; background:#F97316; color:#fff; border:none; border-radius:12px; padding:15px; font-size:16px; font-weight:900; cursor:pointer; margin-top:8px; transition:opacity 0.2s; letter-spacing:0.5px; }
+    .btn-enviar:hover { opacity:0.9; }
+    .btn-enviar:disabled { opacity:0.5; cursor:not-allowed; }
+    .error { color:#f43f5e; font-size:12px; margin-top:6px; display:none; }
+    /* Pantalla gracias */
+    .gracias { display:none; text-align:center; }
+    .gracias .emoji { font-size:56px; margin-bottom:12px; }
+    .gracias h2 { font-size:22px; font-weight:900; color:#F97316; margin-bottom:8px; }
+    .gracias p { color:#94a3b8; font-size:13px; line-height:1.6; margin-bottom:16px; }
+    .cupon { background:linear-gradient(135deg,#F97316,#ea580c); border-radius:16px; padding:20px; margin-top:12px; border:2px dashed rgba(255,255,255,0.3); }
+    .cupon-titulo { font-size:13px; color:rgba(255,255,255,0.8); letter-spacing:2px; text-transform:uppercase; margin-bottom:6px; }
+    .cupon-descuento { font-size:32px; font-weight:900; color:#fff; margin-bottom:4px; }
+    .cupon-nombre { font-size:16px; font-weight:700; color:#fff; margin-bottom:4px; }
+    .cupon-fecha { font-size:11px; color:rgba(255,255,255,0.7); margin-bottom:12px; }
+    .cupon-instruccion { background:rgba(0,0,0,0.2); border-radius:8px; padding:10px; font-size:12px; color:rgba(255,255,255,0.9); line-height:1.5; }
+  </style>
+</head>
+<body>
+<div class="card">
+  <div class="logo">
+    <img src="flash-logo.png" alt="Flash Tracking">
+    <h1>Flash <span>Tracking</span></h1>
+    <p>¿CÓMO FUE TU EXPERIENCIA?</p>
+  </div>
+
+  <div id="formulario">
+    <div class="pregunta">
+      <label>Tu nombre completo</label>
+      <input type="text" id="nombre" placeholder="Ej: María López" maxlength="60">
+    </div>
+    <div class="pregunta">
+      <label>Tu apellido</label>
+      <input type="text" id="apellido" placeholder="Ej: García" maxlength="60">
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="pregunta">
+      <label>1. ¿Cómo calificarías el tiempo de entrega?</label>
+      <div class="opciones" id="grupo-p1">
+        <div class="opcion" onclick="sel('p1','Excelente',this)"><div class="dot"></div><span class="opcion-texto">⚡ Excelente — llegó muy rápido</span></div>
+        <div class="opcion" onclick="sel('p1','Bueno',this)"><div class="dot"></div><span class="opcion-texto">👍 Bueno — en el tiempo esperado</span></div>
+        <div class="opcion" onclick="sel('p1','Regular',this)"><div class="dot"></div><span class="opcion-texto">😐 Regular — tardó un poco más</span></div>
+        <div class="opcion" onclick="sel('p1','Tardó mucho',this)"><div class="dot"></div><span class="opcion-texto">😞 Tardó demasiado</span></div>
+      </div>
+    </div>
+
+    <div class="pregunta">
+      <label>2. ¿Tu pedido llegó en buenas condiciones?</label>
+      <div class="opciones" id="grupo-p2">
+        <div class="opcion" onclick="sel('p2','Sí, perfecto',this)"><div class="dot"></div><span class="opcion-texto">✅ Sí, llegó perfecto</span></div>
+        <div class="opcion" onclick="sel('p2','Pequeños daños',this)"><div class="dot"></div><span class="opcion-texto">⚠️ Con pequeños daños en el empaque</span></div>
+        <div class="opcion" onclick="sel('p2','Producto dañado',this)"><div class="dot"></div><span class="opcion-texto">❌ El producto llegó dañado</span></div>
+      </div>
+    </div>
+
+    <div class="pregunta">
+      <label>3. ¿Volverías a comprar con nosotros?</label>
+      <div class="opciones" id="grupo-p3">
+        <div class="opcion" onclick="sel('p3','Definitivamente sí',this)"><div class="dot"></div><span class="opcion-texto">🙌 Definitivamente sí</span></div>
+        <div class="opcion" onclick="sel('p3','Probablemente sí',this)"><div class="dot"></div><span class="opcion-texto">😊 Probablemente sí</span></div>
+        <div class="opcion" onclick="sel('p3','No estoy seguro',this)"><div class="dot"></div><span class="opcion-texto">🤔 No estoy seguro</span></div>
+        <div class="opcion" onclick="sel('p3','No',this)"><div class="dot"></div><span class="opcion-texto">😔 No por ahora</span></div>
+      </div>
+    </div>
+
+    <div class="pregunta">
+      <label>4. Califica tu experiencia general</label>
+      <div class="estrellas" id="estrellas">
+        <span class="estrella" onclick="setEstrellas(1)">★</span>
+        <span class="estrella" onclick="setEstrellas(2)">★</span>
+        <span class="estrella" onclick="setEstrellas(3)">★</span>
+        <span class="estrella" onclick="setEstrellas(4)">★</span>
+        <span class="estrella" onclick="setEstrellas(5)">★</span>
+      </div>
+      <div class="stars-label" id="stars-label">Toca para calificar</div>
+    </div>
+
+    <div class="pregunta">
+      <label>5. ¿Qué podríamos mejorar? (opcional)</label>
+      <textarea id="comentario" placeholder="Cuéntanos tu experiencia, sugerencias o cualquier comentario..."></textarea>
+    </div>
+
+    <p class="error" id="error-msg"></p>
+    <button class="btn-enviar" id="btn-enviar" onclick="enviar()">Enviar respuesta ✨</button>
+  </div>
+
+  <div class="gracias" id="gracias">
+    <div class="emoji">🎉</div>
+    <h2>¡Gracias por tu opinión!</h2>
+    <p>Tu comentario nos ayuda a mejorar y brindar un mejor servicio cada día.</p>
+    <div class="cupon">
+      <div class="cupon-titulo">🎁 Cupón de descuento</div>
+      <div class="cupon-descuento">DESCUENTO ESPECIAL</div>
+      <div class="cupon-nombre" id="cupon-nombre"></div>
+      <div class="cupon-fecha" id="cupon-fecha"></div>
+      <div class="cupon-instruccion">📸 Toma una captura de pantalla de este cupón y preséntala en tu próxima compra para obtener tu descuento especial. ¡Válido por 30 días!</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const CONFIG = { apiKey:"AIzaSyCK6G6h0UzSLO2e57PZHbxUEOS2hAfnwbU", authDomain:"eunoia-shop-hn.firebaseapp.com", projectId:"eunoia-shop-hn" };
+  if (!firebase.apps.length) firebase.initializeApp(CONFIG);
+  const db = firebase.firestore();
+  const resp = { p1:'', p2:'', p3:'', estrellas:0 };
+  const starLabels = ['','Muy malo 😞','Malo 😐','Regular 😊','Bueno 👍','Excelente ⭐'];
+
+  function sel(preg, val, el) {
+    resp[preg] = val;
+    document.getElementById('grupo-'+preg).querySelectorAll('.opcion').forEach(o => o.classList.remove('seleccionada'));
+    el.classList.add('seleccionada');
+  }
+
+  function setEstrellas(n) {
+    resp.estrellas = n;
+    document.querySelectorAll('.estrella').forEach((s,i) => s.classList.toggle('activa', i < n));
+    document.getElementById('stars-label').textContent = starLabels[n];
+  }
+
+  async function enviar() {
+    const nombre = document.getElementById('nombre').value.trim();
+    const apellido = document.getElementById('apellido').value.trim();
+    const comentario = document.getElementById('comentario').value.trim();
+    const errEl = document.getElementById('error-msg');
+    if (!nombre || !apellido) { errEl.style.display='block'; errEl.textContent='Por favor ingresa tu nombre y apellido.'; return; }
+    if (!resp.p1 || !resp.p2 || !resp.p3) { errEl.style.display='block'; errEl.textContent='Por favor responde las 3 preguntas de selección.'; return; }
+    if (!resp.estrellas) { errEl.style.display='block'; errEl.textContent='Por favor califica tu experiencia con estrellas.'; return; }
+    errEl.style.display='none';
+    const btn = document.getElementById('btn-enviar');
+    btn.disabled=true; btn.textContent='Enviando...';
+    try {
+      await db.collection('encuestas').add({ nombre, apellido, comentario, p1:resp.p1, p2:resp.p2, p3:resp.p3, estrellas:resp.estrellas, fecha:Date.now() });
+      // Mostrar cupón
+      const hoy = new Date();
+      const vence = new Date(hoy.getTime() + 30*24*60*60*1000);
+      const fmt = d => d.toLocaleDateString('es-HN',{day:'2-digit',month:'long',year:'numeric'});
+      document.getElementById('cupon-nombre').textContent = nombre + ' ' + apellido;
+      document.getElementById('cupon-fecha').textContent = 'Emitido: ' + fmt(hoy) + ' · Vence: ' + fmt(vence);
+      document.getElementById('formulario').style.display='none';
+      document.getElementById('gracias').style.display='block';
+    } catch(e) {
+      btn.disabled=false; btn.textContent='Enviar respuesta ✨';
+      errEl.style.display='block'; errEl.textContent='Error al enviar. Intenta de nuevo.';
+    }
+  }
+</script>
+</body>
+</html>
